@@ -29,6 +29,7 @@ public:
     void submit(const uint8_t *data, int len, uint64_t ntp_ns, bool hevc);
     void set_source_size(int width, int height);
     void set_cover(bool cover);
+    void set_mirror(bool mirror);
     void set_first_frame_fn(std::function<void()> fn);
     void clear();
 
@@ -98,6 +99,9 @@ private:
     float letter_y_ = 0;
     std::atomic<bool> has_frame_{false};
     std::atomic<bool> cover_{false};
+    std::atomic<bool> mirror_{false};
+    std::atomic<bool> redraw_{false};
+    bool mirrored_ = false;
     std::mutex mu_;
     std::function<void()> first_frame_fn_;
 

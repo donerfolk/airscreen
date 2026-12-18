@@ -26,6 +26,7 @@ AirScreen turns a Windows PC into a wireless AirPlay receiver. Your iPhone lists
 - Hardware-accelerated H.264 decoding (Direct3D 11)
 - Audio plays through your default Windows output device
 - Rename the receiver, require a pairing PIN, keep the window on top, fill the screen or letterbox
+- Flip the picture horizontally (right-click menu or **M**), so a rear-camera preview reads like a selfie camera
 - Light and dark idle screen
 - Closing the window quits AirScreen; settings are also in the tray icon menu
 - Optional Start with Windows: waits in the system tray, ready to mirror to

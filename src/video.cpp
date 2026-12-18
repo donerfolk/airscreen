@@ -41,7 +41,7 @@ cbuffer CB : register(b0) { float4 letterbox; };
 VSOut main(float2 pos : POSITION, float2 uv : TEXCOORD) {
     VSOut o;
     o.pos = float4(pos.x * letterbox.x, pos.y * letterbox.y, 0, 1);
-    o.uv = uv;
+    o.uv = float2(letterbox.z > 0.5 ? 1.0 - uv.x : uv.x, uv.y);
     return o;
 }
 )";
@@ -258,6 +258,19 @@ void VideoPipeline::clear() {
 
 void VideoPipeline::set_cover(bool cover) {
     cover_.store(cover);
+}
+
+void VideoPipeline::set_mirror(bool mirror) {
+    if (mirror_.exchange(mirror) == mirror) {
+        return;
+    }
+    // The iPhone only sends frames when its screen changes, so ask the decode thread to redraw
+    // the last one. Presenting from the window thread while it holds mu_ can stall DXGI.
+    {
+        std::lock_guard<std::mutex> qlock(q_mu_);
+        redraw_ = true;
+    }
+    q_cv_.notify_one();
 }
 
 void VideoPipeline::set_first_frame_fn(std::function<void()> fn) {
@@ -557,12 +570,20 @@ void VideoPipeline::decode_loop() {
         EncodedPacket pkt;
         {
             std::unique_lock<std::mutex> qlock(q_mu_);
-            q_cv_.wait(qlock, [this] { return !q_.empty() || !worker_run_; });
+            q_cv_.wait(qlock, [this] { return !q_.empty() || redraw_ || !worker_run_; });
             if (!worker_run_) {
                 break;
             }
-            pkt = std::move(q_.front());
-            q_.pop_front();
+            if (!q_.empty()) {
+                pkt = std::move(q_.front());
+                q_.pop_front();
+            }
+        }
+        if (redraw_.exchange(false)) {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (has_frame_) {
+                present_nv12();
+            }
         }
         decode_packet(pkt);
     }
@@ -740,13 +761,14 @@ void VideoPipeline::present_nv12() {
         }
     }
 
-    if (cbuf_ && (cw != present_cw_ || ch != present_ch_ || sx != letter_x_ || sy != letter_y_)) {
+    const bool mirror = mirror_.load();
+    if (cbuf_ && (cw != present_cw_ || ch != present_ch_ || sx != letter_x_ || sy != letter_y_ || mirror != mirrored_)) {
         D3D11_MAPPED_SUBRESOURCE map = {};
         if (SUCCEEDED(ctx_->Map(cbuf_, 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) {
             float *f = (float *) map.pData;
             f[0] = sx;
             f[1] = sy;
-            f[2] = 0;
+            f[2] = mirror ? 1.0f : 0.0f;
             f[3] = 0;
             ctx_->Unmap(cbuf_, 0);
         }
@@ -754,6 +776,7 @@ void VideoPipeline::present_nv12() {
         present_ch_ = ch;
         letter_x_ = sx;
         letter_y_ = sy;
+        mirrored_ = mirror;
     }
     if (cbuf_) {
         ctx_->VSSetConstantBuffers(0, 1, &cbuf_);
