@@ -100,6 +100,8 @@ private:
     std::atomic<bool> has_frame_{false};
     std::atomic<bool> cover_{false};
     std::atomic<bool> mirror_{false};
+    std::atomic<bool> redraw_{false};
+    bool mirrored_ = false;
     std::mutex mu_;
     std::function<void()> first_frame_fn_;
 
