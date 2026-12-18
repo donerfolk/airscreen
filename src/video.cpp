@@ -41,7 +41,7 @@ cbuffer CB : register(b0) { float4 letterbox; };
 VSOut main(float2 pos : POSITION, float2 uv : TEXCOORD) {
     VSOut o;
     o.pos = float4(pos.x * letterbox.x, pos.y * letterbox.y, 0, 1);
-    o.uv = uv;
+    o.uv = float2(letterbox.z > 0.5 ? 1.0 - uv.x : uv.x, uv.y);
     return o;
 }
 )";
@@ -258,6 +258,18 @@ void VideoPipeline::clear() {
 
 void VideoPipeline::set_cover(bool cover) {
     cover_.store(cover);
+}
+
+void VideoPipeline::set_mirror(bool mirror) {
+    if (mirror_.exchange(mirror) == mirror) {
+        return;
+    }
+    // The iPhone only sends frames when its screen changes, so redraw the last one now.
+    std::lock_guard<std::mutex> lock(mu_);
+    present_cw_ = present_ch_ = 0;
+    if (has_frame_) {
+        present_nv12();
+    }
 }
 
 void VideoPipeline::set_first_frame_fn(std::function<void()> fn) {
@@ -746,7 +758,7 @@ void VideoPipeline::present_nv12() {
             float *f = (float *) map.pData;
             f[0] = sx;
             f[1] = sy;
-            f[2] = 0;
+            f[2] = mirror_.load() ? 1.0f : 0.0f;
             f[3] = 0;
             ctx_->Unmap(cbuf_, 0);
         }

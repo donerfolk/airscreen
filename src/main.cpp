@@ -296,6 +296,8 @@ void popup_settings_menu(App *app, POINT screen_pt, bool tray) {
     AppendMenuW(m, MF_STRING | (app->fullscreen ? MF_CHECKED : 0), IDM_TRAY_FULL, L"Fullscreen");
     AppendMenuW(m, MF_STRING | (app->settings.fill_screen ? MF_CHECKED : 0), IDM_TRAY_FILL,
                 L"Fill screen (no black bars)");
+    AppendMenuW(m, MF_STRING | (app->settings.mirror_horizontal ? MF_CHECKED : 0), IDM_TRAY_MIRROR,
+                L"Flip horizontally\tM");
     AppendMenuW(m, MF_STRING | (airscreen::start_with_windows() ? MF_CHECKED : 0), IDM_TRAY_STARTUP,
                 L"Start with Windows");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -366,6 +368,11 @@ void handle_tray_cmd(App *app, UINT id) {
         app->settings.fill_screen = !app->settings.fill_screen;
         airscreen::save_settings(app->settings);
         apply_video_fill(app);
+        break;
+    case IDM_TRAY_MIRROR:
+        app->settings.mirror_horizontal = !app->settings.mirror_horizontal;
+        airscreen::save_settings(app->settings);
+        app->receiver.video().set_mirror(app->settings.mirror_horizontal);
         break;
     case IDM_TRAY_STARTUP:
         airscreen::set_start_with_windows(!airscreen::start_with_windows());
@@ -650,6 +657,8 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     case WM_KEYDOWN:
         if (wparam == VK_F11) {
             toggle_fullscreen(app);
+        } else if (wparam == 'M' && !(lparam & (1 << 30))) { // ignore key auto-repeat
+            handle_tray_cmd(app, IDM_TRAY_MIRROR);
         } else if (wparam == VK_F2) {
             do_rename(app);
         } else if (wparam == VK_ESCAPE && app->fullscreen) {
@@ -935,6 +944,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdline, int show) {
     } else {
         app.overlay_status = L"Waiting for iPhone";
         apply_video_fill(&app);
+        app.receiver.video().set_mirror(app.settings.mirror_horizontal);
         InvalidateRect(app.hwnd, nullptr, FALSE);
     }
 
